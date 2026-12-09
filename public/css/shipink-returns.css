@@ -21,12 +21,13 @@
 
 .shipink-returns__field[hidden],
 .shipink-returns__item-details[hidden],
+.shipink-returns__choices[hidden],
 .shipink-returns__error[hidden],
 .shipink-returns__message[hidden] {
   display: none;
 }
 
-.shipink-returns input:not([type='checkbox']):not([type='file']),
+.shipink-returns input:not([type='checkbox']):not([type='radio']):not([type='file']),
 .shipink-returns select,
 .shipink-returns textarea {
   font: inherit;
@@ -37,7 +38,8 @@
   color: inherit;
 }
 
-.shipink-returns input[type='checkbox'] {
+.shipink-returns input[type='checkbox'],
+.shipink-returns input[type='radio'] {
   accent-color: var(--shipink-accent, #111827);
   width: 1.1rem;
   height: 1.1rem;
@@ -92,14 +94,6 @@
   border-radius: 6px;
 }
 
-.shipink-returns__card-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-
 .shipink-returns__status,
 .shipink-returns__offer,
 .shipink-returns__section {
@@ -110,7 +104,8 @@
 .shipink-returns__status p,
 .shipink-returns__offer p,
 .shipink-returns__section p,
-.shipink-returns__note {
+.shipink-returns__note,
+.shipink-returns__shipment {
   margin: 0;
 }
 
@@ -140,6 +135,28 @@
   padding: 0.75rem;
   border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 4px;
+}
+
+.shipink-returns__choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.shipink-returns__choices legend {
+  padding: 0;
+  margin-bottom: 0.5rem;
+}
+
+.shipink-returns__choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 4px;
+  cursor: pointer;
 }
 
 .shipink-returns__item-head {

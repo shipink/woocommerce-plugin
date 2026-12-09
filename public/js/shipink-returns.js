@@ -15,6 +15,8 @@
   var PHOTO_QUALITIES = [0.85, 0.7, 0.5];
   // return-api domain.Reasons, in its order.
   var REASONS = ['size_mismatch', 'damaged', 'wrong_item', 'not_as_expected', 'changed_mind', 'other'];
+  // return-api domain.RefundPreferences, in its order.
+  var REFUND_PREFERENCES = ['money', 'coupon'];
   var INSTRUCTION_CARRIERS = ['aras', 'mng', 'dhl_tr', 'yurtici', 'surat', 'sendeo', 'ptt', 'kolay_gelsin', 'hepsijet', 'manual'];
   var WORDED_STATES = ['pending', 'shipped', 'received', 'accepted', 'refunded', 'expired'];
 
@@ -30,6 +32,8 @@
       tooMany: 'Çok fazla deneme yaptınız. Lütfen birkaç dakika sonra tekrar deneyin.',
       error: 'İade bilgileri şu an alınamıyor. Lütfen daha sonra tekrar deneyin.',
       shippedAt: '{date} tarihinde gönderildi',
+      shippedWith: '{carrier} ile gönderildi',
+      shippedWithAt: '{carrier} ile {date} tarihinde gönderildi',
       offerTitle: 'İade etmek mi istiyorsunuz?',
       windowEndsAt: '{date} tarihine kadar iade talebi oluşturabilirsiniz.',
       createButton: 'İade talebi oluştur',
@@ -88,6 +92,11 @@
       'form.selectReason': 'Seçtiğiniz her ürün için iade sebebi belirtin.',
       'form.enterPhone': 'Telefon numaranızın son 4 hanesini girin.',
       'form.enterEmail': 'E-posta adresinizi girin.',
+      'form.refundPreference': 'İadenizi nasıl almak istersiniz?',
+      'form.refundPreferenceHint': 'Tercihinizi dikkate alacağız; ancak iadeniz farklı bir yöntemle de yapılabilir.',
+      'form.selectRefundPreference': 'İadenizi nasıl almak istediğinizi seçin.',
+      'refundPreferences.money': 'Para iadesi',
+      'refundPreferences.coupon': 'Alışveriş kuponu',
       'reasons.size_mismatch': 'Beden/ölçü uymadı',
       'reasons.damaged': 'Hasarlı geldi',
       'reasons.wrong_item': 'Yanlış ürün gönderildi',
@@ -123,6 +132,8 @@
       tooMany: 'Too many attempts. Please try again in a few minutes.',
       error: 'Return details are unavailable right now. Please try again later.',
       shippedAt: 'Shipped on {date}',
+      shippedWith: 'Shipped with {carrier}',
+      shippedWithAt: 'Shipped with {carrier} on {date}',
       offerTitle: 'Want to return something?',
       windowEndsAt: 'You can request a return until {date}.',
       createButton: 'Request a return',
@@ -181,6 +192,11 @@
       'form.selectReason': 'Choose a reason for every item you selected.',
       'form.enterPhone': 'Enter the last 4 digits of your phone number.',
       'form.enterEmail': 'Enter your email address.',
+      'form.refundPreference': 'How would you like to be refunded?',
+      'form.refundPreferenceHint': 'We will take your preference into account, but your refund may be made another way.',
+      'form.selectRefundPreference': 'Choose how you would like to be refunded.',
+      'refundPreferences.money': 'Money back',
+      'refundPreferences.coupon': 'Shopping coupon',
       'reasons.size_mismatch': 'Wrong size or fit',
       'reasons.damaged': 'Arrived damaged',
       'reasons.wrong_item': 'Wrong item sent',
@@ -219,6 +235,21 @@
 
   function lastFourDigits(value) {
     return String(value).replace(/\D/g, '').slice(-4);
+  }
+
+  // The card's closing line: which shipment this is, by carrier and day.
+  // '' when it knows neither.
+  function shipmentLineKey(carrier, day) {
+    if (carrier && day) return 'shippedWithAt';
+    if (day) return 'shippedAt';
+    return carrier ? 'shippedWith' : '';
+  }
+
+  // What the form asks about: the ways to be paid back that are offered and
+  // that it has copy for. One way (or none) is no question.
+  function refundChoices(offered) {
+    var choices = REFUND_PREFERENCES.filter(function (choice) { return (offered || []).indexOf(choice) >= 0; });
+    return choices.length > 1 ? choices : [];
   }
 
   // The buyer asked to return, so every reason gets a message (the tracking
@@ -523,11 +554,6 @@
       // focusTarget: 'create' puts focus back on the create button, 'status' on the outcome's title.
       function render(focusTarget) {
         node.replaceChildren();
-        var head = el('div', 'shipink-returns__card-head');
-        head.append(el('strong', null, entry.carrier_name || ''));
-        var shipped = formatDay(entry.shipped_at);
-        if (shipped) head.append(el('span', 'shipink-returns__muted', t('shippedAt', { date: shipped })));
-        node.append(head);
 
         if (entry.request) node.append(statusBlock(entry.request));
 
@@ -553,6 +579,10 @@
           }
         }
 
+        var shipped = formatDay(entry.shipped_at);
+        var line = shipmentLineKey(entry.carrier_name, shipped);
+        if (line) node.append(el('p', 'shipink-returns__muted shipink-returns__shipment', t(line, { carrier: entry.carrier_name, date: shipped })));
+
         if (focusTarget === 'create' && open) open.focus();
         if (focusTarget === 'status') {
           var title = node.querySelector('.shipink-returns__status .shipink-returns__title');
@@ -577,6 +607,7 @@
       var offer = entry.eligibility;
       var isPhone = offer.verification !== 'email';
       var derived = verificationFor(offer.verification, contact);
+      var choices = refundChoices(offer.refund_preferences);
       var photos = [];
       var uploading = false;
       var submitting = false;
@@ -586,8 +617,10 @@
       form.noValidate = true;
       var itemsError = errorNode();
       var photoError = errorNode();
+      var preferenceError = errorNode();
       var verifyError = errorNode();
       var formError = errorNode();
+      var uid = 'shipink-returns-' + (++fieldCount);
 
       var lines = offer.items.map(function (item) {
         var check = el('input');
@@ -641,7 +674,6 @@
       verifyInput.value = derived;
       // The hint and error sit beside the label, not in it, so they stay out of the input's name.
       var hint = el('span', 'shipink-returns__muted', t('form.verifyHint'));
-      var uid = 'shipink-returns-' + (++fieldCount);
       hint.id = uid + '-hint';
       verifyError.id = uid + '-error';
       verifyInput.setAttribute('aria-describedby', hint.id + ' ' + verifyError.id);
@@ -677,9 +709,28 @@
       itemsBox.append(itemsError);
       var photosBox = el('div', 'shipink-returns__section');
       photosBox.append(el('p', 'shipink-returns__title', t('form.photos')), photoList, photoError);
+      // Asked only when there is a choice; nothing is preselected.
+      var preferenceBox = el('fieldset', 'shipink-returns__section shipink-returns__choices');
+      var preferenceHint = el('p', 'shipink-returns__muted', t('form.refundPreferenceHint'));
+      preferenceHint.id = uid + '-preference-hint';
+      preferenceBox.setAttribute('aria-describedby', preferenceHint.id);
+      preferenceBox.append(el('legend', 'shipink-returns__title', t('form.refundPreference')));
+      var preferences = choices.map(function (choice) {
+        var radio = el('input');
+        radio.type = 'radio';
+        radio.name = uid + '-preference';
+        radio.value = choice;
+        var label = el('label', 'shipink-returns__choice');
+        label.append(radio, el('span', null, t('refundPreferences.' + choice)));
+        preferenceBox.append(label);
+        return radio;
+      });
+      preferenceBox.append(preferenceHint, preferenceError);
+      preferenceBox.hidden = choices.length === 0;
+
       var actions = el('div', 'shipink-returns__actions');
       actions.append(submit, cancel);
-      form.append(itemsBox, field(t('form.note'), note), photosBox, verifyField, formError, actions);
+      form.append(itemsBox, field(t('form.note'), note), photosBox, preferenceBox, verifyField, formError, actions);
 
       function cleanup() {
         photos.forEach(function (photo) { URL.revokeObjectURL(photo.preview); });
@@ -718,7 +769,7 @@
       // Clears every message first and sets the text a frame later, so the same
       // one twice is announced twice.
       function showError(node, text) {
-        [itemsError, photoError, verifyError, formError].forEach(function (n) {
+        [itemsError, photoError, preferenceError, verifyError, formError].forEach(function (n) {
           n.textContent = '';
           n.hidden = true;
         });
@@ -780,6 +831,8 @@
         var chosen = lines.filter(function (line) { return line.check.checked; });
         if (chosen.length === 0) return showError(itemsError, t('form.selectItem'));
         if (chosen.some(function (line) { return !line.reason.value; })) return showError(itemsError, t('form.selectReason'));
+        var preferred = preferences.filter(function (radio) { return radio.checked; })[0];
+        if (choices.length && !preferred) return showError(preferenceError, t('form.selectRefundPreference'));
         var verification = verifyInput.value.trim();
         if (isPhone ? !/^\d{4}$/.test(verification) : !/^\S+@\S+$/.test(verification)) {
           return showError(verifyError, t(isPhone ? 'form.enterPhone' : 'form.enterEmail'));
@@ -803,7 +856,9 @@
               };
             }),
             note: note.value.trim(),
-            photo_keys: photos.map(function (photo) { return photo.key; })
+            photo_keys: photos.map(function (photo) { return photo.key; }),
+            // '' when the form did not ask.
+            refund_preference: preferred ? preferred.value : ''
           }), { 'content-type': 'application/json' });
           cleanup();
           onCreated(view);
@@ -833,6 +888,8 @@
     instructionKey: instructionKey,
     cardState: cardState,
     lastFourDigits: lastFourDigits,
+    refundChoices: refundChoices,
+    shipmentLineKey: shipmentLineKey,
     fitWithin: fitWithin,
     messages: MESSAGES
   };
