@@ -97,6 +97,7 @@
       'form.selectRefundPreference': 'İadenizi nasıl almak istediğinizi seçin.',
       'refundPreferences.money': 'Para iadesi',
       'refundPreferences.coupon': 'Alışveriş kuponu',
+      'refundPreferences.couponBonus': 'Alışveriş kuponu (%{percent} fazla)',
       'reasons.size_mismatch': 'Beden/ölçü uymadı',
       'reasons.damaged': 'Hasarlı geldi',
       'reasons.wrong_item': 'Yanlış ürün gönderildi',
@@ -197,6 +198,7 @@
       'form.selectRefundPreference': 'Choose how you would like to be refunded.',
       'refundPreferences.money': 'Money back',
       'refundPreferences.coupon': 'Shopping coupon',
+      'refundPreferences.couponBonus': 'Shopping coupon ({percent}% extra)',
       'reasons.size_mismatch': 'Wrong size or fit',
       'reasons.damaged': 'Arrived damaged',
       'reasons.wrong_item': 'Wrong item sent',
@@ -250,6 +252,13 @@
   function refundChoices(offered) {
     var choices = REFUND_PREFERENCES.filter(function (choice) { return (offered || []).indexOf(choice) >= 0; });
     return choices.length > 1 ? choices : [];
+  }
+
+  // The text key and values a choice is shown with: the coupon names how much
+  // more than the refund it is worth, when that is a whole percent from 1 to 100.
+  function refundChoiceLabel(choice, bonusPercent) {
+    var usable = typeof bonusPercent === 'number' && bonusPercent % 1 === 0 && bonusPercent >= 1 && bonusPercent <= 100;
+    return choice === 'coupon' && usable ? ['refundPreferences.couponBonus', { percent: bonusPercent }] : ['refundPreferences.' + choice, {}];
   }
 
   // The buyer asked to return, so every reason gets a message (the tracking
@@ -721,7 +730,8 @@
         radio.name = uid + '-preference';
         radio.value = choice;
         var label = el('label', 'shipink-returns__choice');
-        label.append(radio, el('span', null, t('refundPreferences.' + choice)));
+        var text = refundChoiceLabel(choice, offer.coupon_bonus_percent);
+        label.append(radio, el('span', null, t(text[0], text[1])));
         preferenceBox.append(label);
         return radio;
       });
@@ -889,6 +899,7 @@
     cardState: cardState,
     lastFourDigits: lastFourDigits,
     refundChoices: refundChoices,
+    refundChoiceLabel: refundChoiceLabel,
     shipmentLineKey: shipmentLineKey,
     fitWithin: fitWithin,
     messages: MESSAGES
